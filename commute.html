@@ -297,7 +297,8 @@ function renderRoute(route, data, staleError) {
     .filter(x => x.dep > now - 60000); // drop trains that already left
   const viable = trips.filter(x => !x.cancelled);
   const minT = viable.length ? Math.min(...viable.map(x => x.t.transfers || 0)) : 0;
-  const planner = `https://www.ns.nl/reisplanner/#/?vertrek=${encodeURIComponent(route.fromName || route.from)}&aankomst=${encodeURIComponent(route.toName || route.to)}`;
+  // Headline: planner with both stations filled in, departing now. Each trip row: NS's own share link for that exact trip.
+  const planner = `https://www.ns.nl/reisplanner/#/?vertrek=${encodeURIComponent(route.fromName || route.from)}&vertrektype=treinstation&aankomst=${encodeURIComponent(route.toName || route.to)}&aankomsttype=treinstation&type=vertrek`;
 
   let html = `<div class="mb-3"><a href="${esc(planner)}" target="_blank" rel="noopener" class="block font-bold bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100 px-3 py-2 rounded text-sm mb-1">${esc(routeLabel(route))}</a>${staleError ? `<div class="text-xs text-amber-600 dark:text-amber-400 mb-1">Refresh failed (${esc(errorHint(staleError))}) — showing earlier data</div>` : ''}<ul class="space-y-0.5">`;
   if (!trips.length) html += `<li class="text-xs text-gray-500 py-1">No upcoming trips — tap refresh.</li>`;
@@ -310,11 +311,12 @@ function renderRoute(route, data, staleError) {
     const badge = isBest ? 'bg-green-100 text-green-700 border-green-400 dark:bg-green-600/30 dark:text-green-300 dark:border-green-500/50' : 'bg-gray-100 text-gray-500 border-transparent dark:bg-gray-700 dark:text-gray-400';
     const delayTag = x.delay > 0 ? `<span class="text-xs text-red-500 font-bold">+${x.delay}</span>` : '';
     const statusTag = x.cancelled ? `<span class="text-xs font-bold">cancelled</span>` : (x.t.status && x.t.status !== 'NORMAL' ? `<span class="text-xs text-amber-500" title="${esc(x.t.status)}">⚠</span>` : '');
-    html += `<li class="flex justify-between items-center text-sm border-b dark:border-gray-700 py-0.5 ${rowColor}">
+    const share = x.t.shareUrl?.uri, linked = /^https:\/\/(www\.)?ns\.nl\//.test(share || '');
+    html += `<li class="text-sm border-b dark:border-gray-700 ${rowColor}"><${linked ? `a href="${esc(share)}" target="_blank" rel="noopener"` : 'div'} class="flex justify-between items-center py-0.5">
       <span><strong>${fmtTime(x.dep)}</strong>${delayTag} → <strong>${fmtTime(x.arr)}</strong>
         <span class="inline-block w-14 text-right text-xs text-gray-400 font-mono">in ${mins}m</span> ${statusTag}</span>
       <span class="flex gap-2 items-center">${x.track ? `<span class="text-xs text-gray-400">sp ${esc(x.track)}</span>` : ''}<span class="text-xs">${dur}m</span><span class="${badge} border px-1.5 rounded font-bold">${transfers}</span></span>
-    </li>`;
+    </${linked ? 'a' : 'div'}></li>`;
   }
   return html + `</ul></div>`;
 }
