@@ -71,6 +71,7 @@
 
 <script>
 window.onerror = (m) => { const el = document.getElementById('debug-error'); el.innerText = `Crash: ${m}`; el.classList.remove('hidden'); };
+window.addEventListener('unhandledrejection', e => window.onerror(e.reason?.message || e.reason));
 
 // ===== Settings =====
 // Paste your Worker URL here so every device works without setup. Not a secret: the NS key stays in the Worker.
@@ -154,8 +155,9 @@ const locById = id => config.locations.find(l => l.id === id);
 const routeLabel = r => r.label || `${r.fromName || r.from.toUpperCase()} → ${r.toName || r.to.toUpperCase()}`;
 
 // ===== State =====
-let currentLoc = config.locations[0].id, geoWatchId = null, isLive = false, generation = 0, lastUpdated = null, statusMsg = '';
-let trainCache = null; // { locId, routes, results } — re-rendered every tick without new API calls
+let currentLoc = config.locations[0].id, geoWatchId = null, isLive = false, generation = 0, lastUpdated = null, lastAttempt = 0, statusMsg = '';
+// lastUpdated: last refresh that brought in new data (shown). lastAttempt: last refresh started (schedules the next).
+let trainCache = null; // { locId, routes, results: [{ data, error }] } — re-rendered every tick without new API calls
 
 // ===== Location =====
 function renderLocButtons() {
@@ -176,9 +178,18 @@ function stopWatching() {
   isLive = false;
 }
 
+// Empty both panels so one location's data is never shown under another's name.
+function clearPanels() {
+  $('rain-bars').innerHTML = ''; $('rain-labels').innerHTML = ''; $('rain-error').innerText = '';
+  $('train-content').innerHTML = 'Loading…';
+  lastUpdated = null;
+}
+
 function setLocation(id, userAction = false) {
   if (userAction) { store.set('locationPref', id); stopWatching(); }
-  currentLoc = locById(id) ? id : config.locations[0].id;
+  const next = locById(id) ? id : config.locations[0].id;
+  if (next !== currentLoc) clearPanels();
+  currentLoc = next;
   renderLocButtons();
   renderStatus();
   updateApp();
@@ -228,18 +239,22 @@ function renderStatus() {
 async function updateApp() {
   const gen = ++generation; // responses from older refreshes are ignored
   const locId = currentLoc;
-  await Promise.allSettled([fetchRain(locId, gen), fetchTrains(locId, gen)]);
-  if (gen === generation) { lastUpdated = new Date(); renderStatus(); }
+  lastAttempt = Date.now();
+  const done = await Promise.allSettled([fetchRain(locId, gen), fetchTrains(locId, gen)]);
+  if (gen !== generation) return;
+  if (done.some(r => r.value === true)) lastUpdated = new Date(); // only when something actually loaded
+  renderStatus();
 }
 
 // ===== Rain =====
+// fetchRain and fetchTrains return true when they brought in fresh data.
 async function fetchRain(locId, gen) {
   const c = locById(locId);
   const errEl = $('rain-error');
-  if (!c) return;
+  if (!c) return false;
   try {
     const data = await fetchJSON(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&minutely_15=precipitation&timeformat=unixtime&timezone=auto&past_minutely_15=1&forecast_minutely_15=8`);
-    if (gen !== generation) return;
+    if (gen !== generation) return false;
     const times = data?.minutely_15?.time, vals = data?.minutely_15?.precipitation;
     if (!times?.length) throw new Error('no data');
     const now = Date.now() / 1000;
@@ -257,8 +272,10 @@ async function fetchRain(locId, gen) {
       labels.appendChild(el('div', 'bar-label flex-1', fmtTime(new Date(times[start + i] * 1000))));
     });
     errEl.innerText = '';
+    return true;
   } catch (e) {
-    if (gen === generation) errEl.innerText = `Rain failed (${e.message}) — showing last data`;
+    if (gen === generation) errEl.innerText = `Rain failed (${e.message})` + ($('rain-bars').children.length ? ' — showing last data' : '');
+    return false;
   }
 }
 
@@ -272,16 +289,17 @@ function tripTimes(t) {
   return { dep, arr, delay, cancelled, track: first.actualTrack || first.plannedTrack };
 }
 
-function renderRoute(route, data) {
+function renderRoute(route, data, staleError) {
   const now = new Date();
   const trips = (data.trips || [])
+    .filter(t => t?.legs?.length) // skip malformed trips
     .map(t => ({ t, ...tripTimes(t) }))
     .filter(x => x.dep > now - 60000); // drop trains that already left
   const viable = trips.filter(x => !x.cancelled);
   const minT = viable.length ? Math.min(...viable.map(x => x.t.transfers || 0)) : 0;
   const planner = `https://www.ns.nl/reisplanner/#/?vertrek=${encodeURIComponent(route.fromName || route.from)}&aankomst=${encodeURIComponent(route.toName || route.to)}`;
 
-  let html = `<div class="mb-3"><a href="${esc(planner)}" target="_blank" rel="noopener" class="block font-bold bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100 px-3 py-2 rounded text-sm mb-1">${esc(routeLabel(route))}</a><ul class="space-y-0.5">`;
+  let html = `<div class="mb-3"><a href="${esc(planner)}" target="_blank" rel="noopener" class="block font-bold bg-gray-200 dark:bg-gray-700 text-gray-800 dark:text-gray-100 px-3 py-2 rounded text-sm mb-1">${esc(routeLabel(route))}</a>${staleError ? `<div class="text-xs text-amber-600 dark:text-amber-400 mb-1">Refresh failed (${esc(errorHint(staleError))}) — showing earlier data</div>` : ''}<ul class="space-y-0.5">`;
   if (!trips.length) html += `<li class="text-xs text-gray-500 py-1">No upcoming trips — tap refresh.</li>`;
   for (const x of trips) {
     const mins = Math.max(0, Math.round((x.dep - now) / 60000));
@@ -314,22 +332,33 @@ function errorHint(msg) {
 async function fetchTrains(locId, gen) {
   const container = $('train-content');
   const proxy = getProxy();
-  if (!proxy) { trainCache = null; container.innerHTML = 'Tap ⚙ and set your worker URL to load trains.'; return; }
+  if (!proxy) { trainCache = null; container.innerHTML = 'Tap ⚙ and set your worker URL to load trains.'; return false; }
   const routes = clone(locById(locId)?.routes || []);
-  if (!routes.length) { trainCache = null; container.innerHTML = 'No trips for this location yet. Tap ⚙ to add some.'; return; }
+  if (!routes.length) { trainCache = null; container.innerHTML = 'No trips for this location yet. Tap ⚙ to add some.'; return false; }
 
-  const results = await Promise.allSettled(routes.map(r => fetchJSON(`${proxy}/trips?from=${r.from}&to=${r.to}`)));
-  if (gen !== generation) return;
+  const settled = await Promise.allSettled(routes.map(r => fetchJSON(`${proxy}/trips?from=${r.from}&to=${r.to}`)));
+  if (gen !== generation) return false;
+  // A route whose refresh failed keeps its earlier data (departed trains drop out as time passes).
+  const prev = trainCache?.locId === locId ? trainCache : null;
+  const results = settled.map((res, i) => {
+    if (res.status === 'fulfilled') return { data: res.value };
+    const old = prev?.results[prev.routes.findIndex(p => p.from === routes[i].from && p.to === routes[i].to)];
+    return { data: old?.data, error: res.reason.message };
+  });
   trainCache = { locId, routes, results };
   renderTrains();
+  return settled.some(res => res.status === 'fulfilled');
 }
 
 function renderTrains() {
   if (!trainCache || trainCache.locId !== currentLoc) return;
-  $('train-content').innerHTML = trainCache.results.map((res, i) => res.status === 'fulfilled'
-    ? renderRoute(trainCache.routes[i], res.value)
-    : `<div class="mb-2 text-red-500 text-sm"><strong>${esc(routeLabel(trainCache.routes[i]))}:</strong> ${esc(errorHint(res.reason.message))}</div>`
-  ).join('');
+  $('train-content').innerHTML = trainCache.results.map((res, i) => {
+    const route = trainCache.routes[i];
+    const errLine = msg => `<div class="mb-2 text-red-500 text-sm"><strong>${esc(routeLabel(route))}:</strong> ${esc(msg)}</div>`;
+    if (!res.data) return errLine(errorHint(res.error));
+    try { return renderRoute(route, res.data, res.error); }
+    catch (e) { return errLine(`unexpected data (${e.message})`); } // one bad route must not blank the rest
+  }).join('');
 }
 
 // ===== Stations (for the editor's search) =====
@@ -450,7 +479,9 @@ function closeEditor(save) {
     if (!locById(currentLoc)) currentLoc = config.locations[0].id;
     if (store.get('locationPref') !== 'auto' && !locById(store.get('locationPref'))) store.set('locationPref', currentLoc);
     trainCache = null;
+    clearPanels(); // coordinates or trips may have changed
     renderLocButtons();
+    renderStatus();
     updateApp();
   }
   draft = null;
@@ -574,11 +605,11 @@ function resetSetup() {
 // ===== Timers: countdowns tick locally; data refreshes every FETCH_MS while visible =====
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
-  if (!lastUpdated || Date.now() - lastUpdated >= FETCH_MS) updateApp(); else renderTrains();
+  if (Date.now() - lastAttempt >= FETCH_MS) updateApp(); else renderTrains();
 }, TICK_MS);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
-  if (!lastUpdated || Date.now() - lastUpdated > 60000) updateApp(); else renderTrains();
+  if (Date.now() - lastAttempt > 60000) updateApp(); else renderTrains();
 });
 
 // ===== Init =====
