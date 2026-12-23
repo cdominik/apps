@@ -12,9 +12,9 @@
     <link rel="apple-touch-icon" href="../icons/badminton.png">
     <style>
         /* --- Basic Page Setup: the page always fills the screen exactly, no scrolling --- */
+        /* (No "overflow: hidden" or "overscroll-behavior" here: they disable pull-to-reload) */
         html {
             height: 100%;
-            overflow: hidden;
         }
 
         body {
@@ -30,8 +30,6 @@
             padding: calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right))
                      calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
             box-sizing: border-box;
-            overflow: hidden;
-            overscroll-behavior: none; /* No rubber-band scrolling */
             touch-action: manipulation; /* No double-tap zoom when tapping quickly */
             -webkit-user-select: none;
             user-select: none;
@@ -207,7 +205,9 @@
         #name-menu::backdrop { background: rgba(0,0,0,0.4); }
         #name-list {
             display: grid;
-            grid-template-columns: 1fr 1fr;
+            grid-auto-flow: column; /* Alphabetical from top to bottom, then the next column */
+            grid-template-rows: repeat(5, auto);
+            grid-auto-columns: 1fr;
             gap: 8px;
         }
         #name-list button {
@@ -220,16 +220,12 @@
             color: #222;
             cursor: pointer;
         }
-        #name-error {
-            color: #d00;
-            font-weight: bold;
-            text-align: center;
-        }
-        #name-error:not(:empty) { margin-top: 10px; }
+        /* Taken by another player: looks inactive, but can still be tapped to move the name */
+        #name-list button.taken { background: #fafafa; border-color: #e2e2e2; color: #b5b5b5; }
         #name-list button.selected { background: #2196F3; border-color: #2196F3; color: white; }
         @media (max-height: 430px) {
             #name-menu { width: min(560px, 94vw); }
-            #name-list { grid-template-columns: repeat(5, 1fr); }
+            #name-list { grid-template-rows: repeat(2, auto); }
         }
 
         .figure {
@@ -404,25 +400,25 @@
         <div id="right-switch-arrow" class="switch-arrow">↕</div>
     </div>
 
-    <div id="buttons">
-        <button id="leftScore" class="score-button">Punt<br>links</button>
-        <button id="rightScore" class="score-button">Punt<br>rechts</button>
-    </div>
-
+    <!-- Above the buttons, because browsers show their fullscreen message at the bottom -->
     <div id="status">
         <div id="serve-info"></div>
         <div id="serve-hint">Tik op het veld voor de serveerder, op een speler voor de naam</div>
         <div id="winner"></div>
     </div>
 
+    <div id="buttons">
+        <button id="leftScore" class="score-button">Punt<br>links</button>
+        <button id="rightScore" class="score-button">Punt<br>rechts</button>
+    </div>
+
     <dialog id="name-menu" aria-label="Kies een naam">
         <div id="name-list"></div>
-        <div id="name-error" role="alert"></div>
     </dialog>
 
     <script>
         // Names offered when tapping a player, in menu order
-        const NAMES = ['Albert-Jan', 'Andre', 'Birgit', 'Carsten', 'Claire', 'Dees', 'Dick', 'Jan', 'Teade', 'Gast'];
+        const NAMES = ['Albert-Jan', 'André', 'Birgit', 'Carsten', 'Claire', 'Dees', 'Dick', 'Jan', 'Teade', 'Gast'];
 
         // Special winner messages for certain pairs (in either order)
         const PAIR_JOKES = [
@@ -441,9 +437,10 @@
             winner: null          // 'left' / 'right' once the game is over
         };
         let history = [];          // Earlier states, for undo
+        let beforeReset = null;    // The game that "Opnieuw" ended, until the new one gets going
         let firstServerLeft = true; // Which side serves at 0-0; decides the player numbering
         // Chosen names, indexed like `players` below; null means the player is shown by number.
-        // Names belong to the people, so they survive undo, reset and changing the first server.
+        // Names belong to the people, so they survive undo and changing the first server.
         const names = { left: [null, null], right: [null, null] };
         let jubilantTeam = null;   // Side currently shown celebrating
         let jubilantTimer = null;
@@ -465,7 +462,6 @@
         const leftSwitchArrow = document.getElementById('left-switch-arrow');
         const rightSwitchArrow = document.getElementById('right-switch-arrow');
         const nameMenu = document.getElementById('name-menu');
-        const nameError = document.getElementById('name-error');
         const nameList = document.getElementById('name-list');
         // Index 0 of each pair is the player standing in the right service court at 0-0
         const players = {
@@ -732,35 +728,38 @@
             nameList.replaceChildren(...NAMES.map(name => {
                 const button = document.createElement('button');
                 button.textContent = name;
-                button.classList.toggle('selected', names[side][index] === name);
+                const own = names[side][index] === name;
+                button.classList.toggle('selected', own);
+                button.classList.toggle('taken', !own && isTaken(name));
                 button.addEventListener('click', () => {
-                    if (chooseName(side, index, name)) {
-                        nameMenu.close();
-                    } else {
-                        nameError.textContent = `${name} speelt al mee!`;
-                    }
+                    chooseName(side, index, name);
+                    nameMenu.close();
                 });
                 return button;
             }));
-            nameError.textContent = '';
             nameMenu.showModal();
         }
 
+        /** Does a player have this name already? There can be any number of guests. */
+        function isTaken(name) {
+            return name !== 'Gast' && [...names.left, ...names.right].includes(name);
+        }
+
         /**
-         * Gives a player a name. Choosing the current name again goes back to the number.
-         * Returns false, changing nothing, if someone else already has the name;
-         * only guests can be there more than once.
+         * Gives a player a name. If another player had it, that one goes back to a number.
+         * Choosing the player's current name again also goes back to the number.
          */
         function chooseName(side, index, name) {
-            if (name === names[side][index]) {
-                names[side][index] = null;
-            } else if (name !== 'Gast' && [...names.left, ...names.right].includes(name)) {
-                return false;
-            } else {
-                names[side][index] = name;
+            const own = names[side][index] === name;
+            if (isTaken(name)) {
+                for (const pair of [names.left, names.right]) {
+                    const holder = pair.indexOf(name);
+                    if (holder >= 0) pair[holder] = null;
+                }
             }
+            names[side][index] = own ? null : name;
+            beforeReset = null;
             render();
-            return true;
         }
 
         /** A side wins a rally. With forceSplit, Claire does her split regardless of chance. */
@@ -768,6 +767,7 @@
             if (state.winner) return;
 
             history.push({ ...state }); // Save for undo
+            beforeReset = null;
 
             // A pair swaps service courts only when it wins a rally on its own serve
             const wasServing = (team === 'left') === state.isLeftServing;
@@ -801,17 +801,33 @@
             else if (claireSplits && claireSide !== team) playTune(SAD_TROMBONE);
         }
 
-        /** Takes back the last point. */
+        /** Takes back the last point, or an "Opnieuw" if nothing happened since. */
         function undoScore() {
-            if (history.length === 0) return;
-            state = history.pop();
+            if (history.length > 0) {
+                state = history.pop();
+            } else if (beforeReset) {
+                ({ state, history, firstServerLeft, splitPoints } = beforeReset);
+                names.left = beforeReset.left;
+                names.right = beforeReset.right;
+                beforeReset = null;
+            } else {
+                return;
+            }
             celebrate(null);
             stopTune();
             render();
+            if (state.winner) { // Back in a finished game: the winners celebrate again
+                celebrate(state.winner, true);
+                render();
+            }
         }
 
-        /** Back to 0-0. The side chosen to serve first stays chosen. */
+        /** Back to 0-0, without names. The side chosen to serve first stays chosen. */
         function resetGame() {
+            // Keep the old game for undo, unless there is nothing in it to go back to
+            if (history.length > 0 || [...names.left, ...names.right].some(Boolean)) {
+                beforeReset = { state, history, firstServerLeft, splitPoints, left: names.left, right: names.right };
+            }
             state = {
                 leftScore: 0,
                 rightScore: 0,
@@ -822,6 +838,8 @@
                 winner: null
             };
             history = [];
+            names.left = [null, null];
+            names.right = [null, null];
             splitPoints = pickSplitPoints();
             celebrate(null);
             stopTune();
@@ -912,6 +930,30 @@
             autoFullscreenDone = true;
             if (document.documentElement.requestFullscreen && !document.fullscreenElement &&
                 matchMedia('(pointer: coarse)').matches) enterFullscreen();
+        });
+
+        // In fullscreen, or started from the home screen, there is no pull-to-reload; do it here.
+        let pullStart = null;
+        document.addEventListener('touchstart', (event) => {
+            const ownPull = document.fullscreenElement || navigator.standalone ||
+                matchMedia('(display-mode: standalone)').matches;
+            const touch = event.touches[0];
+            pullStart = ownPull && event.touches.length === 1 && !nameMenu.open
+                ? { x: touch.clientX, y: touch.clientY } : null;
+        }, { passive: true });
+        document.addEventListener('touchcancel', () => { pullStart = null; });
+        document.addEventListener('touchend', (event) => {
+            if (!pullStart) return;
+            const touch = event.changedTouches[0];
+            const down = touch.clientY - pullStart.y;
+            const sideways = Math.abs(touch.clientX - pullStart.x);
+            pullStart = null;
+            if (down < Math.min(150, innerHeight * 0.4) || sideways > down / 2) return;
+            if (isStartOfGame() || confirm('Pagina herladen? De score gaat verloren.')) {
+                location.reload();
+            } else {
+                autoFullscreenDone = false; // The question ended fullscreen; the next tap restores it
+            }
         });
 
         // --- Initial Page Load Setup ---
