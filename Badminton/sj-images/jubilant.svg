@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="980" viewBox="0 0 980 980">
+  <!-- Player leaping for joy, racket in the air; drawn to match stick-figure.png -->
+  <g fill="none" stroke="#000" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <!-- body -->
+    <path d="M492 470 C500 540 496 610 486 676"/>
+    <!-- arms -->
+    <path d="M496 520 C400 520 310 440 276 300"/>
+    <path d="M496 520 C590 520 670 440 700 318"/>
+    <!-- legs: one knee up, the other foot kicked back -->
+    <path d="M486 676 L366 716 L392 838"/>
+    <path d="M486 676 L604 768 L742 740"/>
+    <!-- racket -->
+    <path d="M692 340 L742 206" stroke-width="22"/>
+    <ellipse cx="780" cy="108" rx="62" ry="84" transform="rotate(20 780 108)" stroke-width="17"/>
+    <path d="M742 206 L736 176 M742 206 L772 188" stroke-width="13"/>
+    <path d="M738 84 L808 152 M764 50 L830 116 M728 130 L812 60 M752 170 L836 98" stroke-width="9"/>
+  </g>
+  <!-- head, with the heavier right side of the main figure -->
+  <circle cx="490" cy="350" r="127"/>
+  <circle cx="481" cy="347" r="104" fill="#fff"/>
+  <g fill="none" stroke="#000" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <!-- hair -->
+    <path d="M462 242 C430 262 412 284 406 314 M486 242 C462 256 446 276 440 300 M508 246 C490 258 482 270 478 288"/>
+    <!-- laughing eyes -->
+    <path d="M416 348 C424 326 446 326 454 348 M508 348 C516 326 538 326 546 348" stroke-width="12"/>
+    <!-- cheering lines -->
+    <path d="M206 262 L172 232 M250 222 L236 178 M306 226 L322 184"/>
+  </g>
+  <!-- open mouth -->
+  <path d="M428 374 C456 384 506 384 534 374 C532 420 508 438 481 438 C454 438 430 420 428 374 Z"/>
+  <!-- fist and shoes -->
+  <circle cx="275" cy="292" r="22"/>
+  <circle cx="697" cy="326" r="20"/>
+  <ellipse cx="366" cy="850" rx="48" ry="22" transform="rotate(-8 366 850)"/>
+  <ellipse cx="764" cy="712" rx="22" ry="46" transform="rotate(14 764 712)"/>
+</svg>
