@@ -2,7 +2,15 @@
 <html lang="nl">
 
 <head>
-    <meta charset="UTF-8"> <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> <title>Badmintonscore</title> <style>
+    <meta charset="UTF-8"> <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Badmintonscore</title>
+    <!-- Opens without browser bars when started from the home screen; the only way on an iPhone -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Badminton">
+    <link rel="icon" type="image/png" href="../icons/badminton.png">
+    <link rel="apple-touch-icon" href="../icons/badminton.png">
+    <style>
         /* --- Basic Page Setup: the page always fills the screen exactly, no scrolling --- */
         html {
             height: 100%;
@@ -64,16 +72,21 @@
 
         /* --- Score Display --- */
         #score {
-            font-size: clamp(2.2rem, 11vh, 5rem); /* Scales with screen height */
-            font-size: clamp(2.2rem, 11dvh, 5rem);
+            --size: clamp(2.2rem, 11vh, 5rem); /* Scales with screen height */
+            font-size: var(--size);
+            height: var(--size); /* Row height stays the same when the text is smaller */
+            line-height: var(--size);
             margin-bottom: 8px;
-            line-height: 1;
             white-space: nowrap;
             flex: none;
         }
+        @supports (height: 1dvh) {
+            #score { --size: clamp(2.2rem, 11dvh, 5rem); }
+        }
 
-        #score.neuf-neuf-text { color: red; }
-        #score.treize-treize-text { color: orange; }
+        /* The words are wider than a number, so the screen width limits them too */
+        #score.neuf-neuf-text { color: red; font-size: min(var(--size), 18vw); }
+        #score.treize-treize-text { color: orange; font-size: min(var(--size), 14vw); }
 
         /* --- Court Representation --- */
         #rectangle {
@@ -774,14 +787,27 @@
         if (!document.documentElement.requestFullscreen) {
             fullscreenButton.style.display = 'none';
         }
+        function enterFullscreen() {
+            document.documentElement.requestFullscreen().catch(err => {
+                console.error(`Error attempting to enable full-screen mode: ${err.message} (${err.name})`);
+            });
+        }
+        let autoFullscreenDone = false; // Only once, so that leaving fullscreen is respected
         fullscreenButton.addEventListener('click', () => {
-            if (!document.fullscreenElement) {
-                document.documentElement.requestFullscreen().catch(err => {
-                    console.error(`Error attempting to enable full-screen mode: ${err.message} (${err.name})`);
-                });
-            } else {
+            autoFullscreenDone = true;
+            if (document.fullscreenElement) {
                 document.exitFullscreen();
+            } else {
+                enterFullscreen();
             }
+        });
+        // Browsers allow fullscreen only in response to a tap, so on touch screens the first tap
+        // anywhere does it. Not while the name menu is open: the page would cover it.
+        document.addEventListener('click', () => {
+            if (autoFullscreenDone || nameMenu.open) return;
+            autoFullscreenDone = true;
+            if (document.documentElement.requestFullscreen && !document.fullscreenElement &&
+                matchMedia('(pointer: coarse)').matches) enterFullscreen();
         });
 
         // --- Initial Page Load Setup ---
