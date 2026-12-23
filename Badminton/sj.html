@@ -35,6 +35,7 @@
             touch-action: manipulation; /* No double-tap zoom when tapping quickly */
             -webkit-user-select: none;
             user-select: none;
+            -webkit-touch-callout: none; /* No pop-up when holding a button */
             -webkit-tap-highlight-color: transparent;
         }
 
@@ -219,6 +220,12 @@
             color: #222;
             cursor: pointer;
         }
+        #name-error {
+            color: #d00;
+            font-weight: bold;
+            text-align: center;
+        }
+        #name-error:not(:empty) { margin-top: 10px; }
         #name-list button.selected { background: #2196F3; border-color: #2196F3; color: white; }
         @media (max-height: 430px) {
             #name-menu { width: min(560px, 94vw); }
@@ -241,9 +248,11 @@
             transform: translateX(-50%);
             transition: opacity 0.5s;
         }
-        .figure .jubilant { opacity: 0; }
+        .figure .jubilant, .figure .split { opacity: 0; }
         .player.jubilant .stick { opacity: 0; }
         .player.jubilant .jubilant { opacity: 1; }
+        .player.splitting .stick, .player.splitting .jubilant { opacity: 0; }
+        .player.splitting .split { opacity: 1; }
 
         /* --- Switch Position Arrow --- */
         .switch-arrow {
@@ -290,6 +299,7 @@
             align-items: center;
             text-align: center;
         }
+        .score-button.armed { background-color: #8e24aa; } /* Held long enough */
         .score-button:disabled { opacity: 0.5; cursor: default; }
 
         /* --- Status Area: who serves next, or who won --- */
@@ -362,6 +372,7 @@
             <span class="figure">
                 <img class="stick" src="sj-images/stick-figure.png" alt="">
                 <img class="jubilant" src="sj-images/jubilant.png" alt="">
+                <img class="split" src="sj-images/split.svg" alt="">
             </span>
         </div>
         <div class="player left-team" id="left-player-1">
@@ -369,6 +380,7 @@
             <span class="figure">
                 <img class="stick" src="sj-images/stick-figure.png" alt="">
                 <img class="jubilant" src="sj-images/jubilant.png" alt="">
+                <img class="split" src="sj-images/split.svg" alt="">
             </span>
         </div>
         <div class="player right-team" id="right-player-0">
@@ -376,6 +388,7 @@
             <span class="figure">
                 <img class="stick" src="sj-images/stick-figure.png" alt="">
                 <img class="jubilant" src="sj-images/jubilant.png" alt="">
+                <img class="split" src="sj-images/split.svg" alt="">
             </span>
         </div>
         <div class="player right-team" id="right-player-1">
@@ -383,6 +396,7 @@
             <span class="figure">
                 <img class="stick" src="sj-images/stick-figure.png" alt="">
                 <img class="jubilant" src="sj-images/jubilant.png" alt="">
+                <img class="split" src="sj-images/split.svg" alt="">
             </span>
         </div>
 
@@ -403,11 +417,17 @@
 
     <dialog id="name-menu" aria-label="Kies een naam">
         <div id="name-list"></div>
+        <div id="name-error" role="alert"></div>
     </dialog>
 
     <script>
         // Names offered when tapping a player, in menu order
         const NAMES = ['Albert-Jan', 'Andre', 'Birgit', 'Carsten', 'Claire', 'Dees', 'Dick', 'Jan', 'Teade', 'Gast'];
+
+        // Special winner messages for certain pairs (in either order)
+        const PAIR_JOKES = [
+            { pair: ['Carsten', 'Jan'], text: 'Voorschoten wint!' }
+        ];
 
         // --- Game State ---
         // Everything needed to describe a moment in the game; undo restores a saved copy of this.
@@ -427,6 +447,8 @@
         const names = { left: [null, null], right: [null, null] };
         let jubilantTeam = null;   // Side currently shown celebrating
         let jubilantTimer = null;
+        let splitting = false;     // Is Claire doing her split right now?
+        let splitPoints = pickSplitPoints(); // After which points of this game she does it
         let holdPositions = false; // Players stay where they are until the celebration is over
 
         // --- DOM Element References ---
@@ -443,6 +465,7 @@
         const leftSwitchArrow = document.getElementById('left-switch-arrow');
         const rightSwitchArrow = document.getElementById('right-switch-arrow');
         const nameMenu = document.getElementById('name-menu');
+        const nameError = document.getElementById('name-error');
         const nameList = document.getElementById('name-list');
         // Index 0 of each pair is the player standing in the right service court at 0-0
         const players = {
@@ -490,6 +513,8 @@
         /** Winner message: by name if at least one of the pair has one, otherwise by side. */
         function winnerText(side) {
             if (!names[side].some(Boolean)) return `Team ${side === 'left' ? 'links' : 'rechts'} heeft gewonnen!`;
+            const joke = PAIR_JOKES.find(({ pair }) => pair.every(name => names[side].includes(name)));
+            if (joke) return joke.text;
             const [first, second] = names[side].map((name, index) => name || `speler ${playerNumber(side, index)}`);
             const text = `${first} en ${second} hebben gewonnen!`;
             return text[0].toUpperCase() + text.slice(1);
@@ -534,6 +559,7 @@
                     }
                     el.classList.toggle('jubilant', jubilantTeam === side);
                     el.classList.toggle('named', !!names[side][index]);
+                    el.classList.toggle('splitting', splitting && names[side][index] === 'Claire');
                     el.querySelector('.player-number').textContent = names[side][index] || playerNumber(side, index);
                 });
             }
@@ -555,30 +581,47 @@
         }
 
         /**
+         * Picks at random the two points of a game (counted as total points played) after which
+         * Claire does a split: one early on, and one later that a very short game may not reach.
+         */
+        function pickSplitPoints() {
+            const between = (low, high) => low + Math.floor(Math.random() * (high - low + 1));
+            return [between(3, 18), between(20, 34)];
+        }
+
+        /**
          * Shows a side celebrating; for a moment, or until further notice if permanent.
+         * With a split, Claire (on either side) sits on the floor meanwhile and 3 seconds longer.
          * Players celebrate in place and move to their new positions only afterwards.
          */
-        function celebrate(team, permanent) {
+        function celebrate(team, permanent, withSplit) {
             clearTimeout(jubilantTimer);
             jubilantTeam = team;
+            splitting = !!withSplit;
             holdPositions = !!team;
-            if (team && !permanent) {
-                jubilantTimer = setTimeout(() => {
-                    jubilantTeam = null;
-                    render();
-                    // Let the figures fade back (0.5s in the CSS), then move
-                    jubilantTimer = setTimeout(() => {
-                        holdPositions = false;
-                        render();
-                    }, 500);
-                }, 1000);
-            }
+            if (!team) return;
+
+            const later = (delay, action) => {
+                jubilantTimer = setTimeout(() => { action(); render(); }, delay);
+            };
+            // Let the figures fade back (0.5s in the CSS), then move. The winners stay put.
+            const thenMove = () => {
+                if (!permanent) later(500, () => { holdPositions = false; });
+            };
+            later(1000, () => {
+                if (!permanent) jubilantTeam = null;
+                if (splitting) {
+                    later(3000, () => { splitting = false; thenMove(); });
+                } else {
+                    thenMove();
+                }
+            });
         }
 
         // --- Sound ---
 
         // Tunes: notes are [frequency in Hz, length in beats]
-        const D4 = 293.66, E4 = 329.63, FS4 = 369.99, G4 = 392.00, A4 = 440.00,
+        const B3 = 246.94, C4 = 261.63, CS4 = 277.18, D4 = 293.66, E4 = 329.63, FS4 = 369.99, G4 = 392.00, A4 = 440.00,
               B4 = 493.88, C5 = 523.25, D5 = 587.33;
 
         // First line of La Marseillaise ("Allons enfants de la Patrie"), for 9-9
@@ -600,11 +643,17 @@
                 [G4, 2]
             ]
         };
+        // Sad trombone, for a split while the other team scores
+        const SAD_TROMBONE = {
+            secondsPerBeat: 0.4,
+            wah: true,
+            notes: [[D4, 1], [CS4, 1], [C4, 1], [B3, 4]]
+        };
         let audioContext = null;
         let tuneOutput = null; // Volume control of the tune now playing, if any
 
         /** Schedules the tune with a simple synthesized brass sound; returns its volume control. */
-        function scheduleTune(ctx, { notes, secondsPerBeat }) {
+        function scheduleTune(ctx, { notes, secondsPerBeat, wah }) {
             const output = ctx.createGain();
             output.gain.value = 0.3;
             output.connect(ctx.destination);
@@ -615,8 +664,14 @@
                 const filter = ctx.createBiquadFilter();
                 filter.type = 'lowpass';
                 filter.frequency.setValueAtTime(frequency * 2, start);
-                filter.frequency.linearRampToValueAtTime(frequency * 6, start + 0.05);
-                filter.frequency.linearRampToValueAtTime(frequency * 3.5, end);
+                if (wah) { // Opens slowly, like a hand taken off the bell, and closes again
+                    filter.Q.value = 4;
+                    filter.frequency.linearRampToValueAtTime(frequency * 6, start + 0.18);
+                    filter.frequency.linearRampToValueAtTime(frequency * 2, end);
+                } else {
+                    filter.frequency.linearRampToValueAtTime(frequency * 6, start + 0.05);
+                    filter.frequency.linearRampToValueAtTime(frequency * 3.5, end);
+                }
                 const envelope = ctx.createGain();
                 envelope.gain.setValueAtTime(0, start);
                 envelope.gain.linearRampToValueAtTime(1, start + 0.025);
@@ -627,7 +682,13 @@
                     const voice = ctx.createOscillator();
                     voice.type = 'sawtooth';
                     voice.frequency.value = frequency;
-                    voice.detune.value = detune;
+                    voice.detune.setValueAtTime(detune, start);
+                    if (wah && length > 1) { // The long last note wobbles and sags
+                        for (let t = 0.2, up = true; t < length - 0.1; t += 0.09, up = !up) {
+                            const sag = -90 * t / length;
+                            voice.detune.linearRampToValueAtTime(detune + sag + (up ? 35 : -35), start + t);
+                        }
+                    }
                     voice.connect(filter);
                     voice.start(start);
                     voice.stop(end);
@@ -673,35 +734,37 @@
                 button.textContent = name;
                 button.classList.toggle('selected', names[side][index] === name);
                 button.addEventListener('click', () => {
-                    chooseName(side, index, name);
-                    nameMenu.close();
+                    if (chooseName(side, index, name)) {
+                        nameMenu.close();
+                    } else {
+                        nameError.textContent = `${name} speelt al mee!`;
+                    }
                 });
                 return button;
             }));
+            nameError.textContent = '';
             nameMenu.showModal();
         }
 
-        /** Gives a player a name. Choosing the current name again goes back to the number. */
+        /**
+         * Gives a player a name. Choosing the current name again goes back to the number.
+         * Returns false, changing nothing, if someone else already has the name;
+         * only guests can be there more than once.
+         */
         function chooseName(side, index, name) {
-            const previous = names[side][index];
-            if (name === previous) {
+            if (name === names[side][index]) {
                 names[side][index] = null;
+            } else if (name !== 'Gast' && [...names.left, ...names.right].includes(name)) {
+                return false;
             } else {
-                // Nobody can play twice: if someone else has this name, the two trade.
-                // There can be several guests, though.
-                if (name !== 'Gast') {
-                    for (const pair of [names.left, names.right]) {
-                        const other = pair.indexOf(name);
-                        if (other >= 0) pair[other] = previous;
-                    }
-                }
                 names[side][index] = name;
             }
             render();
+            return true;
         }
 
-        /** A side wins a rally. */
-        function handleScore(team) {
+        /** A side wins a rally. With forceSplit, Claire does her split regardless of chance. */
+        function handleScore(team, forceSplit = false) {
             if (state.winner) return;
 
             history.push({ ...state }); // Save for undo
@@ -726,12 +789,16 @@
                 state.switchArrow = null;
             }
 
-            celebrate(team, !!state.winner);
+            const claireSide = ['left', 'right'].find(side => names[side].includes('Claire'));
+            const claireSplits = !!claireSide &&
+                (forceSplit || splitPoints.includes(state.leftScore + state.rightScore));
+            celebrate(team, !!state.winner, claireSplits);
             render();
 
             stopTune();
             if (state.leftScore === 9 && state.rightScore === 9) playTune(MARSEILLAISE);
-            if (state.leftScore === 13 && state.rightScore === 13) playTune(MARSEILLAISE_2);
+            else if (state.leftScore === 13 && state.rightScore === 13) playTune(MARSEILLAISE_2);
+            else if (claireSplits && claireSide !== team) playTune(SAD_TROMBONE);
         }
 
         /** Takes back the last point. */
@@ -755,14 +822,51 @@
                 winner: null
             };
             history = [];
+            splitPoints = pickSplitPoints();
             celebrate(null);
             stopTune();
             render();
         }
 
         // --- Event Listeners ---
-        leftButton.addEventListener('click', () => handleScore('left'));
-        rightButton.addEventListener('click', () => handleScore('right'));
+        // A tap on a score button scores a point. Holding it until it turns purple does too, but
+        // also forces Claire's split, for demonstration. The point counts on release, because
+        // browsers allow sound only then.
+        const LONG_PRESS_MS = 600;
+        function setUpScoreButton(button, team) {
+            let armTimer = null;
+            let ignoreClicksUntil = 0; // Some browsers send a click after a long press, some don't
+            const disarm = () => {
+                clearTimeout(armTimer);
+                button.classList.remove('armed');
+            };
+            button.addEventListener('pointerdown', (event) => {
+                disarm();
+                if (event.button !== 0 || state.winner) return;
+                armTimer = setTimeout(() => button.classList.add('armed'), LONG_PRESS_MS);
+            });
+            button.addEventListener('pointerup', (event) => {
+                const armed = button.classList.contains('armed');
+                disarm();
+                if (!armed) return;
+                ignoreClicksUntil = performance.now() + 400;
+                const box = button.getBoundingClientRect(); // Sliding off the button cancels
+                if (event.clientX >= box.left && event.clientX <= box.right &&
+                    event.clientY >= box.top && event.clientY <= box.bottom) handleScore(team, true);
+            });
+            button.addEventListener('pointercancel', disarm);
+            button.addEventListener('pointerleave', disarm);
+            button.addEventListener('contextmenu', (event) => event.preventDefault());
+            button.addEventListener('click', () => {
+                if (performance.now() >= ignoreClicksUntil) handleScore(team);
+            });
+        }
+        setUpScoreButton(leftButton, 'left');
+        setUpScoreButton(rightButton, 'right');
+        // If the browser did not yet accept the release as permission for sound, this does it
+        document.addEventListener('touchend', () => {
+            if (audioContext && audioContext.state !== 'running') audioContext.resume();
+        });
         resetButton.addEventListener('click', resetGame);
         undoButton.addEventListener('click', undoScore);
         rectangle.addEventListener('click', (event) => {
