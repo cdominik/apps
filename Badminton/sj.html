@@ -1,46 +1,61 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="nl">
 
 <head>
-    <meta charset="UTF-8"> <meta name="viewport" content="width=device-width, initial-scale=1.0"> <title>Badminton Scorekeeper</title> <style>
-        /* --- Basic Page Setup --- */
+    <meta charset="UTF-8"> <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> <title>Badmintonscore</title> <style>
+        /* --- Basic Page Setup: the page always fills the screen exactly, no scrolling --- */
+        html {
+            height: 100%;
+            overflow: hidden;
+        }
+
         body {
-            font-family: sans-serif; /* Standard sans-serif font */
-            text-align: center; /* Center-align text content */
-            display: flex; /* Enable flexbox layout */
-            flex-direction: column; /* Stack elements vertically */
-            align-items: center; /* Center items horizontally */
-            min-height: 100vh; /* Ensure body takes at least full viewport height */
-            margin: 0; /* Remove default body margin */
-            padding: 10px; /* Add some padding around content */
-            box-sizing: border-box; /* Include padding and border in element's total width and height */
+            font-family: sans-serif;
+            text-align: center;
+            display: flex; /* Stack everything vertically; the score buttons absorb spare height */
+            flex-direction: column;
+            align-items: center;
+            height: 100vh; /* Fallback for browsers without dynamic viewport units */
+            height: 100dvh; /* Visible viewport, excluding the mobile browser toolbars */
+            margin: 0;
+            /* Keep clear of notches and the home indicator */
+            padding: calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right))
+                     calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+            box-sizing: border-box;
+            overflow: hidden;
+            overscroll-behavior: none; /* No rubber-band scrolling */
+            touch-action: manipulation; /* No double-tap zoom when tapping quickly */
+            -webkit-user-select: none;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
         }
 
         h1 {
-            margin-top: 0; /* Remove extra space above heading */
-            margin-bottom: 10px;
-            font-size: 1.8em; /* Adjust heading size */
+            margin: 0 0 6px;
+            font-size: 1.4em;
+            flex: none;
         }
 
         /* --- Top Control Buttons --- */
         #top-buttons {
-             width: 90%; /* Relative width */
-             max-width: 600px; /* Maximum width for larger screens */
-             display: flex; /* Arrange buttons horizontally */
-             justify-content: space-around; /* Distribute space */
-             margin-bottom: 15px; /* Space below buttons */
+            width: 100%;
+            max-width: 600px;
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 8px;
+            flex: none;
         }
 
         #reset, #undo, #fullscreen-btn {
-             padding: 10px 15px; /* Button padding */
-             font-size: 1em; /* Button text size */
-             border: none; /* Remove default border */
-             color: white; /* Text color */
-             border-radius: 20px; /* Rounded corners */
-             cursor: pointer; /* Pointer cursor on hover */
-             flex-grow: 1; /* Allow buttons to share space */
-             margin: 0 5px; /* Space between buttons */
-             white-space: nowrap; /* Keep text on one line for these buttons */
+            padding: 8px min(12px, 2.5vw);
+            font-size: min(1em, 4.2vw); /* Slightly smaller on very narrow phones */
+            border: none;
+            color: white;
+            border-radius: 20px;
+            cursor: pointer;
+            flex-grow: 1;
+            margin: 0 5px;
+            white-space: nowrap;
         }
 
         #reset { background-color: #4CAF50; } /* Green */
@@ -49,161 +64,266 @@
 
         /* --- Score Display --- */
         #score {
-            font-size: 5em; /* Large score text */
-            margin-bottom: 10px;
-            min-height: 1.2em; /* Prevent layout shift when text changes */
-            line-height: 1; /* Adjust line spacing */
+            font-size: clamp(2.2rem, 11vh, 5rem); /* Scales with screen height */
+            font-size: clamp(2.2rem, 11dvh, 5rem);
+            margin-bottom: 8px;
+            line-height: 1;
+            white-space: nowrap;
+            flex: none;
         }
 
-        /* Specific styles for 9-9 score text */
-        #score.neuf-neuf-text {
-            color: red;
-            font-size: 4.5em; /* Slightly smaller */
-        }
-
-        /* Specific styles for 13-13 score text */
-        #score.treize-treize-text {
-            color: orange;
-            font-size: 4.5em; /* Slightly smaller */
-        }
+        #score.neuf-neuf-text { color: red; }
+        #score.treize-treize-text { color: orange; }
 
         /* --- Court Representation --- */
         #rectangle {
-            width: 90%; /* Relative width */
-            max-width: 600px; /* Max width */
-            aspect-ratio: 13 / 6; /* Maintain badminton court aspect ratio (approx) */
-            height: auto; /* Height adjusts based on width and aspect ratio */
-            max-height: 35vh; /* Limit height relative to viewport height */
-            margin-bottom: 25px; /* Space below court */
-            position: relative; /* Crucial for absolute positioning of figures/arrows inside */
-            overflow: hidden; /* Hide anything extending beyond borders */
-            display: flex; /* Use flexbox for the two court halves */
-            border: none; /* Container has no border; borders are on inner courts */
+            width: 100%;
+            max-width: 600px;
+            aspect-ratio: 13 / 6; /* Approximate badminton court proportions */
+            max-height: 40vh;
+            max-height: 40dvh;
+            flex: none;
+            margin-bottom: 10px;
+            position: relative; /* Players and arrows are positioned inside */
+            overflow: hidden;
+            display: flex; /* The two court halves sit side by side */
         }
+
+        /* At 0-0 the court halves can be tapped to choose the serving side */
+        #rectangle.choosing { cursor: pointer; }
 
         #left-court, #right-court {
-            flex: 1; /* Each div takes up 50% of the width */
-            height: 100%; /* Fill the container height */
-            box-sizing: border-box; /* Include border in size calculation */
-            border: 2px solid black; /* Default border */
-            transition: border-color 0.3s ease, border-width 0.3s ease; /* Smooth border changes */
+            flex: 1;
+            height: 100%;
+            box-sizing: border-box;
+            border: 2px solid black;
+            transition: border-color 0.3s ease, border-width 0.3s ease;
         }
 
-        /* Adjust inner borders to create the center line */
         #left-court { border-right-width: 1px; }
         #right-court { border-left-width: 1px; }
 
-        /* Server Indicator: Styles when Left is serving (applied to #rectangle) */
+        /* Server indicator: red border around the serving half */
         #rectangle.serving-left #left-court {
-            border-color: red; /* Highlight color */
-            border-width: 4px; /* Thicker border */
-             border-right-width: 2px; /* Adjust center line thickness visually */
+            border-color: red;
+            border-width: 4px;
+            border-right-width: 2px;
         }
-         #rectangle.serving-left #right-court { /* Ensure non-serving side looks normal */
-             border-color: black;
-             border-width: 2px;
-             border-left-width: 2px; /* Adjust center line thickness visually */
-         }
+        #rectangle.serving-left #right-court { border-left-width: 2px; }
 
-        /* Server Indicator: Styles when Right is serving (applied to #rectangle) */
         #rectangle.serving-right #right-court {
             border-color: red;
             border-width: 4px;
-             border-left-width: 2px;
+            border-left-width: 2px;
         }
-         #rectangle.serving-right #left-court { /* Ensure non-serving side looks normal */
-             border-color: black;
-             border-width: 2px;
-             border-right-width: 2px;
-         }
+        #rectangle.serving-right #left-court { border-right-width: 2px; }
 
-        /* --- Player Figures --- */
-        /* Base styles for both stick and jubilant figures */
-        .stick-figure, .jubilant-figure {
-            position: absolute; /* Position relative to #rectangle */
-            max-width: 50px; /* Max width for figures */
-            height: auto;   /* Maintain aspect ratio based on width */
-            transition: opacity 0.5s, filter 0.5s; /* Smooth fade and filter changes */
+        /* --- Players --- */
+        /* A player is a number badge plus a figure. Position comes from the modifier classes below. */
+        .player {
+            position: absolute;
+            height: 32%;
+            display: flex;
+            align-items: center;
+            gap: 3px;
+            cursor: pointer; /* Tap a player to pick a name */
+            transition: left 0.4s ease, right 0.4s ease, top 0.4s ease;
         }
-        /* Regular stick figure style */
-        .stick-figure {
-            opacity: 1; /* Visible by default */
-            /* Black color using CSS filter */
-            filter: invert(0%) sepia(0%) saturate(0%) hue-rotate(0deg) brightness(0%) contrast(100%);
-        }
-        /* Jubilant figure style */
-        .jubilant-figure {
-            /* Inherits max-width from combined rule */
-            opacity: 0; /* Hidden by default */
-            transform-origin: center bottom; /* Set transform origin if scaling/rotating */
-            /* No default filter applied - will show base jubilant.png */
-        }
-        /* Flip left-side jubilant figures horizontally */
-        #left-jubilant-1, #left-jubilant-2 { transform: scaleX(-1); }
+        .player.top { top: 11%; }
+        .player.bottom { top: 57%; }
 
-        /* Positioning of individual figures */
-        #left-figure-1   { left: 10%; top: 20%; transform: scaleX(-1); } /* Top-left, flipped */
-        #left-figure-2   { left: 10%; top: 60%; transform: scaleX(-1); } /* Bottom-left, flipped */
-        #left-jubilant-1 { left: 10%; top: 15%; } /* Jubilant version, position adjusted */
-        #left-jubilant-2 { left: 10%; top: 55%; } /* Jubilant version, position adjusted */
+        /* Back position, and the forward position near the net for the server */
+        .player.left-team { left: 4%; }
+        .player.left-team.server { left: 27%; }
+        .player.right-team { right: 4%; flex-direction: row-reverse; } /* Number on the outside */
+        .player.right-team.server { right: 27%; }
 
-        #right-figure-1  { right: 10%; top: 20%; } /* Top-right */
-        #right-figure-2  { right: 10%; top: 60%; } /* Bottom-right */
-        #right-jubilant-1{ right: 10%; top: 15%; } /* Jubilant version, position adjusted */
-        #right-jubilant-2{ right: 10%; top: 55%; } /* Jubilant version, position adjusted */
+        .player-number {
+            font-size: 0.85em;
+            font-weight: bold;
+            line-height: 1;
+            min-width: 1.5em;
+            height: 1.5em;
+            box-sizing: border-box;
+            border: 1.5px solid #555;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #333;
+            background: white;
+            transition: background-color 0.3s, color 0.3s, border-color 0.3s;
+        }
+        .player.server .player-number {
+            background: red;
+            border-color: red;
+            color: white;
+        }
+
+        /* With a name chosen, the label goes underneath the figure, where there is room for it */
+        #rectangle { container-type: size; } /* Lets the names scale with the court */
+        .player.named.top { top: 8%; }
+        .player.named.bottom { top: 53%; }
+        .player.named .player-number {
+            position: absolute;
+            top: 92%;
+            left: 0;
+            z-index: 1;
+            font-size: 11px;
+            font-size: clamp(8px, min(3.3cqw, 8cqh), 15px);
+            padding: 0 0.4em;
+            height: 1.4em;
+            border-width: 1px;
+            border-radius: 0.7em;
+            white-space: nowrap;
+        }
+        .player.named.right-team .player-number { left: auto; right: 0; }
+
+        /* --- Name Menu --- */
+        #name-menu {
+            border: none;
+            border-radius: 16px;
+            padding: 14px;
+            width: min(340px, 90vw);
+            max-height: 94vh;
+            box-sizing: border-box;
+            box-shadow: 0 6px 30px rgba(0,0,0,0.4);
+            touch-action: manipulation;
+        }
+        #name-menu::backdrop { background: rgba(0,0,0,0.4); }
+        #name-list {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        #name-list button {
+            font-size: 1.1em;
+            padding: 0 4px;
+            min-height: 46px;
+            border: 1px solid #bbb;
+            border-radius: 12px;
+            background: #f4f4f4;
+            color: #222;
+            cursor: pointer;
+        }
+        #name-list button.selected { background: #2196F3; border-color: #2196F3; color: white; }
+        @media (max-height: 430px) {
+            #name-menu { width: min(560px, 94vw); }
+            #name-list { grid-template-columns: repeat(5, 1fr); }
+        }
+
+        .figure {
+            position: relative;
+            height: 100%;
+            aspect-ratio: 1; /* stick-figure.png is square */
+        }
+        .player.left-team .figure { transform: scaleX(-1); } /* Left team faces the net */
+
+        .figure img {
+            position: absolute;
+            top: 0;
+            left: 50%;
+            height: 100%;
+            width: auto;
+            transform: translateX(-50%);
+            transition: opacity 0.5s;
+        }
+        .figure .jubilant { opacity: 0; }
+        .player.jubilant .stick { opacity: 0; }
+        .player.jubilant .jubilant { opacity: 1; }
 
         /* --- Switch Position Arrow --- */
         .switch-arrow {
-            position: absolute; /* Position relative to #rectangle */
-            display: none; /* Hidden by default */
-            color: blue; /* Arrow color */
-            font-size: 2.5em; /* Arrow size */
-            font-weight: bold; /* Make arrow thicker */
-            line-height: 1; /* Prevent extra vertical space */
-            top: 50%; /* Center vertically */
-            transform: translateY(-50%); /* Precise vertical centering */
-            text-shadow: 1px 1px 2px rgba(0,0,0,0.2); /* Subtle shadow */
-            z-index: 10; /* Ensure arrow is above court lines */
+            position: absolute;
+            display: none;
+            color: blue;
+            font-size: 2em;
+            font-weight: bold;
+            line-height: 1;
+            top: 50%;
+            transform: translateY(-50%);
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.2);
+            z-index: 10;
+            pointer-events: none;
         }
-        /* Position left arrow closer to left figures */
-        #left-switch-arrow { left: 25%; }
-        /* Position right arrow closer to right figures */
-        #right-switch-arrow { right: 25%; }
+        #left-switch-arrow { left: 21%; }
+        #right-switch-arrow { right: 21%; }
 
-        /* --- Score Increment Buttons --- */
+        /* --- Score Increment Buttons: take all the height that is left over --- */
+        #buttons {
+            display: flex;
+            justify-content: center;
+            width: 100%;
+            max-width: 600px;
+            flex: 1 1 0;
+            min-height: 48px;
+            margin-bottom: 8px;
+        }
         .score-button {
-            font-size: 1.8em; /* Text size */
-            padding: 15px 20px; /* Button padding (more vertical for multi-line) */
-            margin: 5px; /* Space around buttons */
-            cursor: pointer; /* Pointer cursor */
-            border-radius: 25px; /* Rounded corners */
-            background-color: #2196F3; /* Blue background */
-            color: white; /* White text */
-            border: none; /* Remove default border */
-            line-height: 1.2; /* Spacing for multi-line text */
-            flex-grow: 1; /* Allow buttons to share space */
-            min-height: 2.5em; /* Ensure decent tap height */
-            /* Use flexbox to center multi-line text properly */
+            font-size: clamp(1.1rem, 5vh, 1.8rem);
+            font-size: clamp(1.1rem, 5dvh, 1.8rem);
+            padding: 4px 20px;
+            margin: 0 5px;
+            cursor: pointer;
+            border-radius: 25px;
+            background-color: #2196F3;
+            color: white;
+            border: none;
+            line-height: 1.2;
+            flex: 1 1 0;
             display: flex;
             flex-direction: column;
             justify-content: center;
             align-items: center;
-            text-align: center; /* Ensure text lines are centered */
+            text-align: center;
         }
-        #buttons {
-            display: flex; /* Arrange score buttons horizontally */
+        .score-button:disabled { opacity: 0.5; cursor: default; }
+
+        /* --- Status Area: who serves next, or who won --- */
+        #status {
+            flex: none;
+            height: clamp(3rem, 11vh, 4.6rem); /* Fixed, so the layout never jumps */
+            height: clamp(3rem, 11dvh, 4.6rem);
+            display: flex;
+            flex-direction: column;
             justify-content: center;
-            width: 90%; /* Relative width */
-            max-width: 600px; /* Max width */
-            margin-bottom: 20px; /* Space below buttons */
+            align-items: center;
+            white-space: nowrap;
+        }
+        #serve-info {
+            font-size: clamp(1.3rem, 5vh, 2rem);
+            font-size: clamp(1.3rem, 5dvh, 2rem);
+            font-weight: bold;
+            line-height: 1.1;
+        }
+        #serve-hint {
+            font-size: min(0.8em, 3.3vw);
+            color: #666;
+            margin-top: 2px;
+        }
+        #winner { /* Can be long with two names, so it may take two lines */
+            font-size: clamp(1.2rem, 4.4vh, 2rem);
+            font-size: clamp(1.2rem, 4.4dvh, 2rem);
+            font-weight: bold;
+            line-height: 1.1;
+            white-space: normal;
+            text-wrap: balance;
+            display: none;
+            color: green;
         }
 
-        /* --- Winner Display --- */
-        #winner {
-            font-size: 3em; /* Large text */
-            display: none; /* Hidden by default */
-            color: green; /* Winner color */
-            margin-top: 10px; /* Space above */
+        /* Short screens (phone held sideways): drop the heading to make room */
+        @media (max-height: 560px) {
+            h1 { display: none; }
+        }
+        @media (max-height: 430px) {
+            /* Whatever the other rows and the safe areas leave over */
+            #rectangle {
+                max-height: calc(100vh - 220px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+                max-height: min(40dvh, calc(100dvh - 220px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+            }
+            .score-button { font-size: 1rem; }
+            #buttons { min-height: 44px; }
         }
 
     </style>
@@ -211,12 +331,12 @@
 
 <body>
     <div id="top-buttons">
-        <button id="reset">Reset</button>
-        <button id="undo">Undo</button>
-        <button id="fullscreen-btn">Fullscreen</button>
+        <button id="reset">Opnieuw</button>
+        <button id="undo">Terug</button>
+        <button id="fullscreen-btn">Volledig scherm</button>
     </div>
 
-    <h1>Badminton Score</h1>
+    <h1>Badmintonscore</h1>
 
     <div id="score">0 - 0</div>
 
@@ -224,344 +344,448 @@
         <div id="left-court"></div>
         <div id="right-court"></div>
 
-        <img src="sj-images/stick-figure.png" alt="Left Player 1" id="left-figure-1" class="stick-figure">
-        <img src="sj-images/stick-figure.png" alt="Left Player 2" id="left-figure-2" class="stick-figure">
-        <img src="sj-images/stick-figure.png" alt="Right Player 1" id="right-figure-1" class="stick-figure">
-        <img src="sj-images/stick-figure.png" alt="Right Player 2" id="right-figure-2" class="stick-figure">
-        <img src="sj-images/jubilant.png" alt="Left Player 1 Celebrating" id="left-jubilant-1" class="jubilant-figure">
-        <img src="sj-images/jubilant.png" alt="Left Player 2 Celebrating" id="left-jubilant-2" class="jubilant-figure">
-        <img src="sj-images/jubilant.png" alt="Right Player 1 Celebrating" id="right-jubilant-1" class="jubilant-figure">
-        <img src="sj-images/jubilant.png" alt="Right Player 2 Celebrating" id="right-jubilant-2" class="jubilant-figure">
+        <div class="player left-team" id="left-player-0">
+            <span class="player-number"></span>
+            <span class="figure">
+                <img class="stick" src="sj-images/stick-figure.png" alt="">
+                <img class="jubilant" src="sj-images/jubilant.png" alt="">
+            </span>
+        </div>
+        <div class="player left-team" id="left-player-1">
+            <span class="player-number"></span>
+            <span class="figure">
+                <img class="stick" src="sj-images/stick-figure.png" alt="">
+                <img class="jubilant" src="sj-images/jubilant.png" alt="">
+            </span>
+        </div>
+        <div class="player right-team" id="right-player-0">
+            <span class="player-number"></span>
+            <span class="figure">
+                <img class="stick" src="sj-images/stick-figure.png" alt="">
+                <img class="jubilant" src="sj-images/jubilant.png" alt="">
+            </span>
+        </div>
+        <div class="player right-team" id="right-player-1">
+            <span class="player-number"></span>
+            <span class="figure">
+                <img class="stick" src="sj-images/stick-figure.png" alt="">
+                <img class="jubilant" src="sj-images/jubilant.png" alt="">
+            </span>
+        </div>
 
         <div id="left-switch-arrow" class="switch-arrow">↕</div>
         <div id="right-switch-arrow" class="switch-arrow">↕</div>
     </div>
 
     <div id="buttons">
-        <button id="leftScore" class="score-button">Left<br>Score</button>
-        <button id="rightScore" class="score-button">Right<br>Score</button>
+        <button id="leftScore" class="score-button">Punt<br>links</button>
+        <button id="rightScore" class="score-button">Punt<br>rechts</button>
     </div>
 
-    <div id="winner"></div>
+    <div id="status">
+        <div id="serve-info"></div>
+        <div id="serve-hint">Tik op het veld voor de serveerder, op een speler voor de naam</div>
+        <div id="winner"></div>
+    </div>
+
+    <dialog id="name-menu" aria-label="Kies een naam">
+        <div id="name-list"></div>
+    </dialog>
 
     <script>
-        // --- Global State Variables ---
-        let leftScore = 0; // Current score for the left team
-        let rightScore = 0; // Current score for the right team
-        let isLeftServing = true; // Tracks which side is currently serving (or would serve first)
-        let history = []; // Array to store previous states for the undo function
-        let lastScorer = null; // Tracks which team scored the immediately preceding point ('left', 'right', or null)
+        // Names offered when tapping a player, in menu order
+        const NAMES = ['Albert-Jan', 'Andre', 'Birgit', 'Carsten', 'Claire', 'Dees', 'Dick', 'Jan', 'Teade', 'Gast'];
+
+        // --- Game State ---
+        // Everything needed to describe a moment in the game; undo restores a saved copy of this.
+        let state = {
+            leftScore: 0,
+            rightScore: 0,
+            isLeftServing: true,  // Which side serves the next rally
+            leftSwapped: false,   // Has the left pair swapped service courts (relative to 0-0)?
+            rightSwapped: false,  // Same for the right pair
+            switchArrow: null,    // 'left' / 'right' while a pair is being told to swap, else null
+            winner: null          // 'left' / 'right' once the game is over
+        };
+        let history = [];          // Earlier states, for undo
+        let firstServerLeft = true; // Which side serves at 0-0; decides the player numbering
+        // Chosen names, indexed like `players` below; null means the player is shown by number.
+        // Names belong to the people, so they survive undo, reset and changing the first server.
+        const names = { left: [null, null], right: [null, null] };
+        let jubilantTeam = null;   // Side currently shown celebrating
+        let jubilantTimer = null;
+        let holdPositions = false; // Players stay where they are until the celebration is over
 
         // --- DOM Element References ---
-        // Store references to frequently used elements for efficiency
         const scoreDisplay = document.getElementById('score');
         const leftButton = document.getElementById('leftScore');
         const rightButton = document.getElementById('rightScore');
         const winnerDisplay = document.getElementById('winner');
+        const serveInfo = document.getElementById('serve-info');
+        const serveHint = document.getElementById('serve-hint');
         const resetButton = document.getElementById('reset');
         const undoButton = document.getElementById('undo');
-        const leftFigure1 = document.getElementById('left-figure-1');
-        const leftFigure2 = document.getElementById('left-figure-2');
-        const leftJubilant1 = document.getElementById('left-jubilant-1');
-        const leftJubilant2 = document.getElementById('left-jubilant-2');
-        const rightFigure1 = document.getElementById('right-figure-1');
-        const rightFigure2 = document.getElementById('right-figure-2');
-        const rightJubilant1 = document.getElementById('right-jubilant-1');
-        const rightJubilant2 = document.getElementById('right-jubilant-2');
         const fullscreenButton = document.getElementById('fullscreen-btn');
-        const rectangle = document.getElementById('rectangle'); // Main court container
-        const leftSwitchArrow = document.getElementById('left-switch-arrow'); // Left position switch indicator
-        const rightSwitchArrow = document.getElementById('right-switch-arrow'); // Right position switch indicator
+        const rectangle = document.getElementById('rectangle');
+        const leftSwitchArrow = document.getElementById('left-switch-arrow');
+        const rightSwitchArrow = document.getElementById('right-switch-arrow');
+        const nameMenu = document.getElementById('name-menu');
+        const nameList = document.getElementById('name-list');
+        // Index 0 of each pair is the player standing in the right service court at 0-0
+        const players = {
+            left: [document.getElementById('left-player-0'), document.getElementById('left-player-1')],
+            right: [document.getElementById('right-player-0'), document.getElementById('right-player-1')]
+        };
 
-        // Store default CSS filter for stick figures (black color)
-        const defaultStickFigureFilter = 'invert(0%) sepia(0%) saturate(0%) hue-rotate(0deg) brightness(0%) contrast(100%)';
-
-        // --- Core Functions ---
+        // --- Rules Helpers ---
 
         /**
-         * Updates the main score display (#score).
-         * Shows numeric score or special text ("neuf-neuf!", "treize-treize!").
-         * Applies specific CSS classes for styling special scores.
+         * Player number for a side and pair index.
+         * 1 = first server, 2 = their partner,
+         * 3 = the opponent in the right service court at 0-0, 4 = that opponent's partner.
          */
-        function updateScore() {
-            // Remove potentially existing special score classes
-            scoreDisplay.classList.remove('neuf-neuf-text', 'treize-treize-text');
+        function playerNumber(side, index) {
+            const servesFirst = (side === 'left') === firstServerLeft;
+            return (servesFirst ? 1 : 3) + index;
+        }
 
-            // Check for 9-9
+        /**
+         * Pair index (0 or 1) of the player standing in the given service court.
+         * @param {string} side - 'left' or 'right'
+         * @param {boolean} rightCourt - true for the right service court, false for the left
+         */
+        function playerInCourt(side, rightCourt) {
+            const swapped = side === 'left' ? state.leftSwapped : state.rightSwapped;
+            return (rightCourt !== swapped) ? 0 : 1;
+        }
+
+        /**
+         * Who serves the next rally: the serving side's player in the right service court
+         * when that side's score is even, in the left service court when it is odd.
+         */
+        function currentServer() {
+            const side = state.isLeftServing ? 'left' : 'right';
+            const score = state.isLeftServing ? state.leftScore : state.rightScore;
+            const index = playerInCourt(side, score % 2 === 0);
+            return { side, index };
+        }
+
+        function isStartOfGame() {
+            return state.leftScore === 0 && state.rightScore === 0;
+        }
+
+        /** Winner message: by name if at least one of the pair has one, otherwise by side. */
+        function winnerText(side) {
+            if (!names[side].some(Boolean)) return `Team ${side === 'left' ? 'links' : 'rechts'} heeft gewonnen!`;
+            const [first, second] = names[side].map((name, index) => name || `speler ${playerNumber(side, index)}`);
+            const text = `${first} en ${second} hebben gewonnen!`;
+            return text[0].toUpperCase() + text.slice(1);
+        }
+
+        // --- Rendering ---
+
+        /** Redraws everything from the current state. */
+        function render() {
+            const { leftScore, rightScore, winner } = state;
+
+            // Score, with the special texts at 9-9 and 13-13
+            scoreDisplay.classList.remove('neuf-neuf-text', 'treize-treize-text');
             if (leftScore === 9 && rightScore === 9) {
                 scoreDisplay.textContent = "neuf-neuf!";
-                scoreDisplay.classList.add('neuf-neuf-text'); // Add class for red styling
-            }
-            // Check for 13-13
-            else if (leftScore === 13 && rightScore === 13) {
+                scoreDisplay.classList.add('neuf-neuf-text');
+            } else if (leftScore === 13 && rightScore === 13) {
                 scoreDisplay.textContent = "treize-treize!";
-                scoreDisplay.classList.add('treize-treize-text'); // Add class for orange styling
-            }
-            // Otherwise, display the standard numeric score
-            else {
+                scoreDisplay.classList.add('treize-treize-text');
+            } else {
                 scoreDisplay.textContent = `${leftScore} - ${rightScore}`;
             }
+
+            // Red border on the serving half
+            rectangle.classList.toggle('serving-left', state.isLeftServing);
+            rectangle.classList.toggle('serving-right', !state.isLeftServing);
+            rectangle.classList.toggle('choosing', isStartOfGame());
+
+            // Players: number, service court, and the server standing forward at the net
+            const server = winner ? null : currentServer();
+            for (const side of ['left', 'right']) {
+                // Facing the net, the right service court is at the bottom of the screen
+                // for the left pair and at the top for the right pair.
+                const rightCourtIsTop = side === 'right';
+                players[side].forEach((el, index) => {
+                    const inRightCourt = playerInCourt(side, true) === index;
+                    const top = inRightCourt === rightCourtIsTop;
+                    if (!holdPositions) {
+                        el.classList.toggle('top', top);
+                        el.classList.toggle('bottom', !top);
+                        el.classList.toggle('server', !!server && server.side === side && server.index === index);
+                    }
+                    el.classList.toggle('jubilant', jubilantTeam === side);
+                    el.classList.toggle('named', !!names[side][index]);
+                    el.querySelector('.player-number').textContent = names[side][index] || playerNumber(side, index);
+                });
+            }
+
+            // Arrow telling a pair to swap service courts
+            leftSwitchArrow.style.display = state.switchArrow === 'left' ? 'block' : 'none';
+            rightSwitchArrow.style.display = state.switchArrow === 'right' ? 'block' : 'none';
+
+            // Status area: next server, or the winner
+            serveInfo.style.display = winner ? 'none' : 'block';
+            serveInfo.textContent = server
+                ? `${names[server.side][server.index] || 'Speler ' + playerNumber(server.side, server.index)} serveert`
+                : '';
+            serveHint.style.display = (!winner && isStartOfGame()) ? 'block' : 'none';
+            winnerDisplay.style.display = winner ? 'block' : 'none';
+            winnerDisplay.textContent = winner ? winnerText(winner) : '';
+
+            leftButton.disabled = rightButton.disabled = !!winner;
         }
 
         /**
-         * Updates the visual server indicator (red border on court half).
-         * Adds/removes 'serving-left' or 'serving-right' class to #rectangle.
-         * Does nothing if the score is 0-0 (no indicator shown initially).
+         * Shows a side celebrating; for a moment, or until further notice if permanent.
+         * Players celebrate in place and move to their new positions only afterwards.
          */
-        function updateServer() {
-            // Only show indicator if score is not 0-0
-            if (leftScore === 0 && rightScore === 0) {
-                rectangle.classList.remove('serving-left', 'serving-right'); // Ensure no highlight at 0-0
-            } else {
-                // Apply class based on who is serving
-                if (isLeftServing) {
-                    rectangle.classList.add('serving-left');
-                    rectangle.classList.remove('serving-right');
-                } else {
-                    rectangle.classList.add('serving-right');
-                    rectangle.classList.remove('serving-left');
+        function celebrate(team, permanent) {
+            clearTimeout(jubilantTimer);
+            jubilantTeam = team;
+            holdPositions = !!team;
+            if (team && !permanent) {
+                jubilantTimer = setTimeout(() => {
+                    jubilantTeam = null;
+                    render();
+                    // Let the figures fade back (0.5s in the CSS), then move
+                    jubilantTimer = setTimeout(() => {
+                        holdPositions = false;
+                        render();
+                    }, 500);
+                }, 1000);
+            }
+        }
+
+        // --- Sound ---
+
+        // Tunes: notes are [frequency in Hz, length in beats]
+        const D4 = 293.66, E4 = 329.63, FS4 = 369.99, G4 = 392.00, A4 = 440.00,
+              B4 = 493.88, C5 = 523.25, D5 = 587.33;
+
+        // First line of La Marseillaise ("Allons enfants de la Patrie"), for 9-9
+        const MARSEILLAISE = {
+            secondsPerBeat: 0.52,
+            notes: [
+                [D4, 0.25], [D4, 0.75], [D4, 0.25],
+                [G4, 1], [G4, 1], [A4, 1], [A4, 1],
+                [D5, 1.5], [B4, 0.5], [G4, 1.5]
+            ]
+        };
+
+        // Second line ("le jour de gloire est arrivé"), for 13-13
+        const MARSEILLAISE_2 = {
+            secondsPerBeat: 0.52,
+            notes: [
+                [G4, 0.25], [B4, 0.75], [G4, 0.25],
+                [E4, 1], [C5, 2], [A4, 0.75], [FS4, 0.25],
+                [G4, 2]
+            ]
+        };
+        let audioContext = null;
+        let tuneOutput = null; // Volume control of the tune now playing, if any
+
+        /** Schedules the tune with a simple synthesized brass sound; returns its volume control. */
+        function scheduleTune(ctx, { notes, secondsPerBeat }) {
+            const output = ctx.createGain();
+            output.gain.value = 0.3;
+            output.connect(ctx.destination);
+            let start = ctx.currentTime + 0.05;
+            for (const [frequency, beats] of notes) {
+                const length = beats * secondsPerBeat;
+                const end = start + length * 0.92; // Small gap, so repeated notes are heard apart
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(frequency * 2, start);
+                filter.frequency.linearRampToValueAtTime(frequency * 6, start + 0.05);
+                filter.frequency.linearRampToValueAtTime(frequency * 3.5, end);
+                const envelope = ctx.createGain();
+                envelope.gain.setValueAtTime(0, start);
+                envelope.gain.linearRampToValueAtTime(1, start + 0.025);
+                envelope.gain.setValueAtTime(0.85, end - 0.04);
+                envelope.gain.linearRampToValueAtTime(0, end);
+                filter.connect(envelope).connect(output);
+                for (const detune of [-5, 5]) { // Two slightly detuned voices sound fuller
+                    const voice = ctx.createOscillator();
+                    voice.type = 'sawtooth';
+                    voice.frequency.value = frequency;
+                    voice.detune.value = detune;
+                    voice.connect(filter);
+                    voice.start(start);
+                    voice.stop(end);
                 }
+                start += length;
             }
+            return output;
         }
 
-        /**
-         * Checks if a team has won the game based on standard rules.
-         * Rules: Score >= 21 AND score difference >= 2, OR first to 30.
-         * Displays the winner message and disables scoring buttons if a winner is found.
-         * Hides the switch indicators upon game end.
-         */
-        function checkWinner() {
-            // Do nothing if game is already won (buttons disabled)
-             if (leftButton.disabled || rightButton.disabled) return;
-
-             let winner = null; // Stores 'Left' or 'Right' if a winner is found
-
-             // Check standard win conditions
-             if ((leftScore >= 21 && leftScore - rightScore >= 2) || leftScore === 30) {
-                 winner = "Left";
-             } else if ((rightScore >= 21 && rightScore - leftScore >= 2) || rightScore === 30) {
-                 winner = "Right";
-             }
-
-             // If a winner was determined
-             if(winner) {
-                 winnerDisplay.textContent = `${winner} Team Wins!`; // Set winner text
-                 winnerDisplay.style.display = "block"; // Show the winner message area
-                 leftButton.disabled = true; // Disable score buttons
-                 rightButton.disabled = true;
-                 showJubilant(winner.toLowerCase()); // Show winner's figures celebrating
-                 hideSwitchIndicators(); // Hide position switch arrows
-             } else {
-                 winnerDisplay.style.display = "none"; // Ensure winner display is hidden if no winner yet
-             }
+        /** Silences the tune, if it is playing. */
+        function stopTune() {
+            if (tuneOutput) tuneOutput.disconnect();
+            tuneOutput = null;
         }
 
-        /**
-         * Hides both the left and right position switch indicators.
-         */
-        function hideSwitchIndicators() {
-            leftSwitchArrow.style.display = 'none';
-            rightSwitchArrow.style.display = 'none';
+        /** Plays a tune. Must be called from a tap: browsers block sound otherwise. */
+        function playTune(tune) {
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) return;
+            stopTune();
+            audioContext = audioContext || new AudioContextClass();
+            if (audioContext.state !== 'running') audioContext.resume();
+            tuneOutput = scheduleTune(audioContext, tune);
         }
 
+        // --- Actions ---
+
         /**
-         * Shows the position switch indicator for the specified team ('left' or 'right').
-         * Hides the indicator for the opposing team.
-         * @param {string} team - The team ('left' or 'right') that should switch.
+         * At 0-0, chooses which side serves first. The player in that side's right
+         * service court becomes player 1 and the other numbers follow.
          */
-        function showSwitchIndicator(team) {
-            if (team === 'left') {
-                rightSwitchArrow.style.display = 'none'; // Hide other
-                leftSwitchArrow.style.display = 'block';  // Show left
-            } else { // team === 'right'
-                leftSwitchArrow.style.display = 'none';  // Hide other
-                rightSwitchArrow.style.display = 'block'; // Show right
+        function chooseFirstServer(side) {
+            if (!isStartOfGame() || state.winner) return;
+            firstServerLeft = side === 'left';
+            state.isLeftServing = firstServerLeft;
+            render();
+        }
+
+        /** Opens the name menu for one player. */
+        function openNameMenu(side, index) {
+            nameList.replaceChildren(...NAMES.map(name => {
+                const button = document.createElement('button');
+                button.textContent = name;
+                button.classList.toggle('selected', names[side][index] === name);
+                button.addEventListener('click', () => {
+                    chooseName(side, index, name);
+                    nameMenu.close();
+                });
+                return button;
+            }));
+            nameMenu.showModal();
+        }
+
+        /** Gives a player a name. Choosing the current name again goes back to the number. */
+        function chooseName(side, index, name) {
+            const previous = names[side][index];
+            if (name === previous) {
+                names[side][index] = null;
+            } else {
+                // Nobody can play twice: if someone else has this name, the two trade.
+                // There can be several guests, though.
+                if (name !== 'Gast') {
+                    for (const pair of [names.left, names.right]) {
+                        const other = pair.indexOf(name);
+                        if (other >= 0) pair[other] = previous;
+                    }
+                }
+                names[side][index] = name;
             }
+            render();
         }
 
-        /**
-         * Resets the game state to the beginning (0-0).
-         * Resets scores, server, history, last scorer.
-         * Updates displays and hides indicators.
-         * Re-enables score buttons.
-         */
-        function resetGame() {
-            // Re-enable buttons
-            leftButton.disabled = false;
-            rightButton.disabled = false;
-            // Reset scores
-            leftScore = 0;
-            rightScore = 0;
-            // Reset game state variables
-            isLeftServing = true; // Assume left serves first on reset
-            lastScorer = null;
-            history = [];
-            // Update displays to initial state
-            updateScore();
-            updateServer(); // Will remove server indicator (due to 0-0 score)
-            winnerDisplay.style.display = "none";
-            showStickFigures(); // Show default figures
-            hideSwitchIndicators(); // Ensure switch arrows are hidden
-        }
-
-        /**
-         * Reverts the game state to the previous point using the history array.
-         * Restores scores, server status, and last scorer.
-         * Updates displays accordingly.
-         * Hides indicators (simplest approach for undo).
-         * Re-enables score buttons if they were disabled by a win state.
-         */
-        function undoScore() {
-             // Only proceed if there's a state in history to revert to
-             if (history.length > 0) {
-                const previousState = history.pop(); // Get the last saved state
-
-                // Restore state variables
-                leftScore = previousState.leftScore;
-                rightScore = previousState.rightScore;
-                isLeftServing = previousState.isLeftServing;
-                lastScorer = previousState.lastScorer; // Restore who scored before the undone point
-
-                // Re-enable buttons in case undo happened from a winning state
-                leftButton.disabled = false;
-                rightButton.disabled = false;
-
-                // Update all displays to reflect the restored state
-                updateScore();
-                updateServer(); // Will correctly show/hide server indicator based on restored score
-                winnerDisplay.style.display = "none"; // Hide winner message
-                showStickFigures(); // Show default figures
-                hideSwitchIndicators(); // Hide switch indicators upon undo
-            }
-        }
-
-        /**
-         * Shows the celebrating ("jubilant") figures for the scoring team.
-         * Hides the regular stick figures.
-         * Does not apply any color filters.
-         * @param {string} team - The team ('left' or 'right') that scored.
-         */
-        function showJubilant(team) {
-            // Hide regular stick figures
-            leftFigure1.style.opacity = 0; leftFigure2.style.opacity = 0;
-            rightFigure1.style.opacity = 0; rightFigure2.style.opacity = 0;
-            // Ensure all jubilant figures are initially hidden (prevents brief visual glitches)
-            leftJubilant1.style.opacity = 0; leftJubilant2.style.opacity = 0;
-            rightJubilant1.style.opacity = 0; rightJubilant2.style.opacity = 0;
-
-            // Ensure any previously applied filters are cleared
-            leftJubilant1.style.filter = 'none'; leftJubilant2.style.filter = 'none';
-            rightJubilant1.style.filter = 'none'; rightJubilant2.style.filter = 'none';
-
-            // Make the correct jubilant figures visible
-            if (team === 'left') {
-                leftJubilant1.style.opacity = 1;
-                leftJubilant2.style.opacity = 1;
-            } else if (team === 'right') {
-                rightJubilant1.style.opacity = 1;
-                rightJubilant2.style.opacity = 1;
-            }
-        }
-
-        /**
-         * Shows the regular stick figures and hides the jubilant figures.
-         * Applies the default black filter to stick figures.
-         */
-        function showStickFigures() {
-             // Make stick figures visible
-             leftFigure1.style.opacity=1; leftFigure2.style.opacity=1;
-             rightFigure1.style.opacity=1; rightFigure2.style.opacity=1;
-             // Apply default black filter
-             leftFigure1.style.filter=defaultStickFigureFilter; leftFigure2.style.filter=defaultStickFigureFilter;
-             rightFigure1.style.filter=defaultStickFigureFilter; rightFigure2.style.filter=defaultStickFigureFilter;
-             // Hide jubilant figures
-             leftJubilant1.style.opacity=0; leftJubilant2.style.opacity=0;
-             rightJubilant1.style.opacity=0; rightJubilant2.style.opacity=0;
-        }
-
-        /**
-         * Handles the logic when a score button is clicked.
-         * Increments score, updates server, checks for winner, handles indicators.
-         * Saves state to history for undo.
-         * @param {string} team - The team ('left' or 'right') that scored the point.
-         */
+        /** A side wins a rally. */
         function handleScore(team) {
-             // Do nothing if game is already won
-             if(leftButton.disabled || rightButton.disabled) return;
+            if (state.winner) return;
 
-             // Check if this point means players should switch (scored 2+ in a row)
-             // This check uses 'lastScorer' *before* it's updated for the current point
-             const shouldSwitch = (team === lastScorer);
+            history.push({ ...state }); // Save for undo
 
-             // Save current state *before* making changes, for undo
-             history.push({ leftScore, rightScore, isLeftServing, lastScorer });
+            // A pair swaps service courts only when it wins a rally on its own serve
+            const wasServing = (team === 'left') === state.isLeftServing;
+            if (team === 'left') {
+                state.leftScore++;
+                if (wasServing) state.leftSwapped = !state.leftSwapped;
+            } else {
+                state.rightScore++;
+                if (wasServing) state.rightSwapped = !state.rightSwapped;
+            }
+            state.isLeftServing = team === 'left'; // The rally winner serves next
+            state.switchArrow = wasServing ? team : null;
 
-             // Update the score and determine who serves next (scorer serves)
-             if (team === 'left') {
-                 leftScore++;
-                 isLeftServing = true;
-             } else { // team === 'right'
-                 rightScore++;
-                 isLeftServing = false;
-             }
+            // Game over at 21 with two points clear, or at 30
+            const mine = team === 'left' ? state.leftScore : state.rightScore;
+            const theirs = team === 'left' ? state.rightScore : state.leftScore;
+            if ((mine >= 21 && mine - theirs >= 2) || mine === 30) {
+                state.winner = team;
+                state.switchArrow = null;
+            }
 
-             // Update the 'lastScorer' variable *after* saving history and changing score
-             lastScorer = team;
+            celebrate(team, !!state.winner);
+            render();
 
-             // Update the visual displays
-             updateScore(); // Update score text/style
-             updateServer(); // Update server indicator border
-             showJubilant(team); // Show celebrating figures
+            stopTune();
+            if (state.leftScore === 9 && state.rightScore === 9) playTune(MARSEILLAISE);
+            if (state.leftScore === 13 && state.rightScore === 13) playTune(MARSEILLAISE_2);
+        }
 
-             // Show or Hide the switch indicator based on the consecutive score check
-             if (shouldSwitch) {
-                 showSwitchIndicator(team); // Show arrow if 2+ points in a row
-             } else {
-                 hideSwitchIndicators(); // Hide arrow if streak was broken
-             }
+        /** Takes back the last point. */
+        function undoScore() {
+            if (history.length === 0) return;
+            state = history.pop();
+            celebrate(null);
+            stopTune();
+            render();
+        }
 
-             // Check if the game has been won
-             checkWinner(); // This also hides switch indicator if game ends
+        /** Back to 0-0. The side chosen to serve first stays chosen. */
+        function resetGame() {
+            state = {
+                leftScore: 0,
+                rightScore: 0,
+                isLeftServing: firstServerLeft,
+                leftSwapped: false,
+                rightSwapped: false,
+                switchArrow: null,
+                winner: null
+            };
+            history = [];
+            celebrate(null);
+            stopTune();
+            render();
+        }
 
-             // Set a timeout to switch back from jubilant to stick figures
-             // Only do this if the game is still ongoing
-             if (!leftButton.disabled && !rightButton.disabled) {
-                 setTimeout(() => {
-                     // Check again in case the game ended during the timeout (less likely now, but safe)
-                     if (!leftButton.disabled && !rightButton.disabled) {
-                         showStickFigures();
-                     }
-                 }, 1000); // 1 second delay
-             }
-         }
-
-        // --- Event Listeners (Connect buttons to functions) ---
+        // --- Event Listeners ---
         leftButton.addEventListener('click', () => handleScore('left'));
         rightButton.addEventListener('click', () => handleScore('right'));
         resetButton.addEventListener('click', resetGame);
         undoButton.addEventListener('click', undoScore);
+        rectangle.addEventListener('click', (event) => {
+            const box = rectangle.getBoundingClientRect();
+            chooseFirstServer(event.clientX < box.left + box.width / 2 ? 'left' : 'right');
+        });
+
+        for (const side of ['left', 'right']) {
+            players[side].forEach((el, index) => el.addEventListener('click', (event) => {
+                event.stopPropagation(); // Not a tap on the court
+                openNameMenu(side, index);
+            }));
+        }
+        // A tap outside the menu closes it
+        nameMenu.addEventListener('click', (event) => {
+            const box = nameMenu.getBoundingClientRect();
+            if (event.clientX < box.left || event.clientX > box.right ||
+                event.clientY < box.top || event.clientY > box.bottom) nameMenu.close();
+        });
+
+        // Fullscreen is not available everywhere (e.g. Safari on iPhone); hide the button there
+        if (!document.documentElement.requestFullscreen) {
+            fullscreenButton.style.display = 'none';
+        }
         fullscreenButton.addEventListener('click', () => {
-            // Toggle fullscreen mode
             if (!document.fullscreenElement) {
-                // Attempt to enter fullscreen
                 document.documentElement.requestFullscreen().catch(err => {
-                    // Log errors if fullscreen fails (e.g., denied by user)
                     console.error(`Error attempting to enable full-screen mode: ${err.message} (${err.name})`);
-                 });
+                });
             } else {
-                // Exit fullscreen if already active
-                if (document.exitFullscreen) {
-                    document.exitFullscreen();
-                }
+                document.exitFullscreen();
             }
         });
 
         // --- Initial Page Load Setup ---
-        // Set the initial state of the displays when the page loads
-        updateScore(); // Show initial score "0 - 0"
-        updateServer(); // Apply initial server indicator state (none at 0-0)
-        showStickFigures(); // Ensure stick figures are visible
-        hideSwitchIndicators(); // Ensure switch arrows are hidden initially
+        render();
 
     </script>
 </body>
