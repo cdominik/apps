@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="980" height="980" viewBox="0 0 980 980">
-  <!-- Player sitting on the floor in a split, arms in the air -->
+  <!-- Player sitting on the floor in a split, steadying herself with both hands -->
   <g fill="none" stroke="#000" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
     <!-- ponytail -->
     <path d="M592 318 C672 290 706 352 676 436 C652 404 622 384 588 374" fill="#000"/>
@@ -11,9 +11,9 @@
     <path d="M440 386 C462 424 518 424 540 386" stroke-width="13"/>
     <!-- body -->
     <path d="M490 462 C486 560 488 660 490 768"/>
-    <!-- arms up -->
-    <path d="M488 530 C400 520 330 440 290 318"/>
-    <path d="M488 530 C580 520 700 480 742 318"/>
+    <!-- arms down, hands on the floor in front of the legs -->
+    <path d="M489 530 C400 560 340 680 318 838"/>
+    <path d="M489 530 C578 560 638 680 662 838"/>
     <!-- legs flat on the floor -->
     <path d="M490 768 C390 784 250 804 112 806"/>
     <path d="M490 768 C590 784 730 804 868 806"/>
@@ -21,8 +21,8 @@
   <!-- eyes, hands and shoes -->
   <circle cx="452" cy="346" r="12"/>
   <circle cx="528" cy="346" r="12"/>
-  <circle cx="288" cy="306" r="22"/>
-  <circle cx="744" cy="306" r="22"/>
+  <ellipse cx="306" cy="846" rx="34" ry="17"/>
+  <ellipse cx="674" cy="846" rx="34" ry="17"/>
   <ellipse cx="86" cy="780" rx="26" ry="46" transform="rotate(-18 86 780)"/>
   <ellipse cx="894" cy="780" rx="26" ry="46" transform="rotate(18 894 780)"/>
 </svg>
