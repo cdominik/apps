@@ -646,7 +646,7 @@
             notes: [[D4, 1], [CS4, 1], [C4, 1], [B3, 4]]
         };
         let audioContext = null;
-        let tuneOutput = null; // Volume control of the tune now playing, if any
+        let tuneOutput = null; // Volume control of the sound now playing, if any
 
         /** Schedules the tune with a simple synthesized brass sound; returns its volume control. */
         function scheduleTune(ctx, { notes, secondsPerBeat, wah }) {
@@ -694,20 +694,132 @@
             return output;
         }
 
-        /** Silences the tune, if it is playing. */
+        /**
+         * Schedules about 6 seconds of a cheering stadium: a roar, shouting voices, applause and
+         * whistles. Random, so it is different every time. Returns its volume control.
+         */
+        function scheduleCrowd(ctx) {
+            const begin = ctx.currentTime + 0.05;
+            const random = (low, high) => low + Math.random() * (high - low);
+            const output = ctx.createGain();
+            output.gain.value = 1.4;
+            output.connect(ctx.destination);
+            const mix = ctx.createDynamicsCompressor(); // Keeps the pile of sounds from distorting
+            mix.connect(output);
+
+            const makeFilter = (type, frequency, q) => {
+                const filter = ctx.createBiquadFilter();
+                filter.type = type;
+                filter.frequency.value = frequency;
+                filter.Q.value = q;
+                return filter;
+            };
+            const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+            const samples = noise.getChannelData(0);
+            for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+
+            // The roar: noise coloured like thousands of open mouths, swelling and dying away
+            const roar = ctx.createGain();
+            roar.gain.setValueAtTime(0, begin);
+            roar.gain.linearRampToValueAtTime(1, begin + 0.5);
+            for (let t = 0.8; t < 3.6; t += 0.3) {
+                roar.gain.linearRampToValueAtTime(random(0.75, 1), begin + t);
+            }
+            roar.gain.linearRampToValueAtTime(0, begin + 6);
+            roar.connect(mix);
+            for (const [frequency, q, level] of [[550, 1.2, 0.5], [1100, 1.5, 0.5], [2600, 1.5, 0.15]]) {
+                const source = ctx.createBufferSource();
+                source.buffer = noise;
+                source.loop = true;
+                const gain = ctx.createGain();
+                gain.gain.value = level;
+                source.connect(makeFilter('bandpass', frequency, q)).connect(gain).connect(roar);
+                source.start(begin, random(0, 1.9));
+                source.stop(begin + 6);
+            }
+
+            // Single voices shouting "aaah", each rising and then falling in pitch
+            const throat = ctx.createGain();
+            for (const [frequency, level] of [[800, 1], [1250, 0.7], [2800, 0.3]]) {
+                const gain = ctx.createGain();
+                gain.gain.value = level;
+                throat.connect(makeFilter('bandpass', frequency, 4)).connect(gain).connect(mix);
+            }
+            for (let i = 0; i < 36; i++) {
+                const start = begin + (i < 18 ? random(0, 0.4) : random(0.4, 3));
+                const length = random(0.8, 2.4);
+                const pitch = random(170, 480);
+                const voice = ctx.createOscillator();
+                voice.type = 'sawtooth';
+                voice.frequency.setValueAtTime(pitch * 0.8, start);
+                voice.frequency.linearRampToValueAtTime(pitch * random(1.05, 1.3), start + length * 0.3);
+                voice.frequency.linearRampToValueAtTime(pitch * 0.75, start + length);
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(0, start);
+                gain.gain.linearRampToValueAtTime(random(0.04, 0.12), start + 0.12);
+                gain.gain.linearRampToValueAtTime(0, start + length);
+                voice.connect(gain).connect(throat);
+                voice.start(start);
+                voice.stop(start + length);
+            }
+
+            // Applause: many short bursts of noise, thinning out towards the end
+            const clapFilter = makeFilter('bandpass', 1700, 0.8);
+            clapFilter.connect(mix);
+            for (let i = 0; i < 220; i++) {
+                const start = begin + 0.3 + 5.5 * Math.pow(Math.random(), 1.3);
+                const clap = ctx.createBufferSource();
+                clap.buffer = noise;
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(random(0.1, 0.45), start);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + 0.05);
+                clap.connect(gain).connect(clapFilter);
+                clap.start(start, random(0, 1.9), 0.06);
+            }
+
+            // Whistling on fingers
+            for (const time of [random(0.5, 1), random(1.5, 2.2), random(2.8, 3.6)]) {
+                const start = begin + time;
+                const pitch = random(1900, 2500);
+                const whistle = ctx.createOscillator();
+                whistle.frequency.setValueAtTime(pitch * 0.75, start);
+                whistle.frequency.linearRampToValueAtTime(pitch * 1.2, start + 0.18);
+                whistle.frequency.setValueAtTime(pitch * 0.9, start + 0.26);
+                whistle.frequency.linearRampToValueAtTime(pitch * 1.25, start + 0.45);
+                whistle.frequency.linearRampToValueAtTime(pitch * 0.7, start + 0.75);
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(0, start);
+                gain.gain.linearRampToValueAtTime(0.06, start + 0.05);
+                gain.gain.setValueAtTime(0.06, start + 0.6);
+                gain.gain.linearRampToValueAtTime(0, start + 0.75);
+                whistle.connect(gain).connect(mix);
+                whistle.start(start);
+                whistle.stop(start + 0.75);
+            }
+            return output;
+        }
+
+        /** Silences the tune or crowd, if it is playing. */
         function stopTune() {
             if (tuneOutput) tuneOutput.disconnect();
             tuneOutput = null;
         }
 
-        /** Plays a tune. Must be called from a tap: browsers block sound otherwise. */
-        function playTune(tune) {
+        /**
+         * Plays a sound, given a function that schedules it and returns its volume control.
+         * Must be called from a tap: browsers block sound otherwise.
+         */
+        function playSound(schedule) {
             const AudioContextClass = window.AudioContext || window.webkitAudioContext;
             if (!AudioContextClass) return;
             stopTune();
             audioContext = audioContext || new AudioContextClass();
             if (audioContext.state !== 'running') audioContext.resume();
-            tuneOutput = scheduleTune(audioContext, tune);
+            tuneOutput = schedule(audioContext);
+        }
+
+        function playTune(tune) {
+            playSound(ctx => scheduleTune(ctx, tune));
         }
 
         // --- Actions ---
@@ -796,7 +908,8 @@
             render();
 
             stopTune();
-            if (state.leftScore === 9 && state.rightScore === 9) playTune(MARSEILLAISE);
+            if (state.winner) playSound(scheduleCrowd);
+            else if (state.leftScore === 9 && state.rightScore === 9) playTune(MARSEILLAISE);
             else if (state.leftScore === 13 && state.rightScore === 13) playTune(MARSEILLAISE_2);
             else if (claireSplits && claireSide !== team) playTune(SAD_TROMBONE);
         }
