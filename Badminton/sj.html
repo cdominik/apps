@@ -418,7 +418,7 @@
 
     <script>
         // Names offered when tapping a player, in menu order
-        const NAMES = ['Albert-Jan', 'André', 'Birgit', 'Carsten', 'Claire', 'Dees', 'Dick', 'Jan', 'Peter', 'Teade', 'Gast'];
+        const NAMES = ['Albert-Jan', 'André', 'Birgit', 'Carsten', 'Claire', 'Dees', 'Dick', 'Jan', 'Peter', 'Teade', 'Gast 1', 'Gast 2'];
 
         // Special winner messages for certain pairs (in either order)
         const PAIR_JOKES = [
@@ -852,9 +852,9 @@
             nameMenu.showModal();
         }
 
-        /** Does a player have this name already? There can be any number of guests. */
+        /** Does a player have this name already? */
         function isTaken(name) {
-            return name !== 'Gast' && [...names.left, ...names.right].includes(name);
+            return [...names.left, ...names.right].includes(name);
         }
 
         /**
