@@ -206,7 +206,7 @@
         #name-list {
             display: grid;
             grid-auto-flow: column; /* Alphabetical from top to bottom, then the next column */
-            grid-template-rows: repeat(5, auto);
+            grid-template-rows: repeat(6, auto);
             grid-auto-columns: 1fr;
             gap: 8px;
         }
@@ -225,7 +225,7 @@
         #name-list button.selected { background: #2196F3; border-color: #2196F3; color: white; }
         @media (max-height: 430px) {
             #name-menu { width: min(560px, 94vw); }
-            #name-list { grid-template-rows: repeat(2, auto); }
+            #name-list { grid-template-rows: repeat(3, auto); }
         }
 
         .figure {
@@ -418,7 +418,7 @@
 
     <script>
         // Names offered when tapping a player, in menu order
-        const NAMES = ['Albert-Jan', 'André', 'Birgit', 'Carsten', 'Claire', 'Dees', 'Dick', 'Jan', 'Teade', 'Gast'];
+        const NAMES = ['Albert-Jan', 'André', 'Birgit', 'Carsten', 'Claire', 'Dees', 'Dick', 'Jan', 'Peter', 'Teade', 'Gast'];
 
         // Special winner messages for certain pairs (in either order)
         const PAIR_JOKES = [
